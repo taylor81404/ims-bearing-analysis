@@ -4,7 +4,7 @@ Date Created: 12/7/26
 File Name: test_loader.py
 Description: This module tests src.data_loader.py with tmp_path and small generated files, and is comprised of a total of ten functions:
     Test file creation functions:
-        make_recording()
+    make_recording()
 	dataset_dir()
 
     'data_loader' test functions:
@@ -15,7 +15,7 @@ Description: This module tests src.data_loader.py with tmp_path and small genera
 	test_load_dataset()
 
     Exception-handling test functions:
-        test_list_dataset_recordings_errors()
+    test_list_dataset_recordings_errors()
 	test_load_bearing_file_errors()
 	test_load_dataset_errors()
 
@@ -119,7 +119,9 @@ def test_load_bearing_file(tmp_path):
     assert np.isfinite(arr).all()
     assert np.array_equal(arr[0], [10, 11, 12, 13])
     assert np.array_equal(arr[-1], [10, 11, 12, 13])
-    
+    print("testing that recorded IMS readings are converted to float32 array scalars.")
+    assert arr.dtype == np.float32
+    assert isinstance(arr[0,0], np.float32)    
     
 
 def test_load_bearing_file_bad_input(tmp_path):
