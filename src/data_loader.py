@@ -82,6 +82,8 @@ def load_bearing_file(filepath: str) -> np.ndarray:
         arr = np.loadtxt(path, dtype=np.float32, ndmin=2)
     except ValueError as e:
         raise ValueError(f"ValueError for {path.name}, nonnumeric data ({e}).") from e
+    if arr.shape[0] < N_POINTS:
+        raise ValueError(f"ValueError for {path.name}, file is too short, less than {N_POINTS} points!")
     if arr.shape != (N_POINTS, N_CHANNELS): # array shape does not contain 20480 points, 4 channels
         raise ValueError(f"ValueError for {path.name}, expected {(N_POINTS, N_CHANNELS)}; received {arr.shape}")
     if not np.isfinite(arr).all(): # account for infinite/nonfinite array
