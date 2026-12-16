@@ -118,13 +118,60 @@ def classify_health(features: dict, thresholds: dict) -> str:
     return "Healthy"
 
 
+def _check_history(feature_history: list[dict]) -> None:
+    """Raise ValueError if the history breaks the shared contract."""
+    if not isinstance(feature_history, list) or not feature_history:
+        raise ValueError("feature_history must be a nonempty list")
+
+    first = feature_history[0]
+    previous_time = None
+    for index, record in enumerate(feature_history):
+        if not isinstance(record, dict):
+            raise ValueError(f"record {index} is not a dictionary")
+        missing = [key for key in HISTORY_KEYS if key not in record]
+        if missing:
+            raise ValueError(f"record {index} is missing {missing}")
+
+        timestamp = record["timestamp"]
+        if not isinstance(timestamp, datetime):
+            raise ValueError(f"record {index} timestamp is not a datetime")
+        if previous_time is not None and timestamp <= previous_time:
+            raise ValueError(f"record {index} timestamp is duplicate or out of order")
+        previous_time = timestamp
+
+        bearing_id = record["bearing_id"]
+        if isinstance(bearing_id, bool) or bearing_id not in (1, 2, 3, 4):
+            raise ValueError(f"record {index} bearing_id must be 1-4")
+        if bearing_id != first["bearing_id"]:
+            raise ValueError("feature_history mixes more than one bearing")
+
+        _check_number(record["rms"], f"record {index} rms")
+        _check_thresholds(record["warning_threshold"], record["critical_threshold"])
+        if (record["warning_threshold"] != first["warning_threshold"]
+                or record["critical_threshold"] != first["critical_threshold"]):
+            raise ValueError("thresholds change within the history")
 
 
 def analyze_degradation(feature_history: list[dict]) -> dict:
-    """Analyze chronological feature records for one bearing; return a result.
+    """Summarize one bearing's chronological feature records.
 
-    Each record contains timestamp, bearing_id, rms, warning_threshold, and
-    critical_threshold. Return the schema documented in docs/INTERFACES.md.
-    Reject empty/mixed-bearing histories and invalid records with ValueError.
+    Returns the single-bearing result described in docs/INTERFACES.md. The
+    health status and recommendation come from the latest recording.
     """
-    raise NotImplementedError("Taylor: implement degradation analysis")
+    _check_history(feature_history)
+
+    first = feature_history[0]
+    thresholds = {
+        "warning_threshold": float(first["warning_threshold"]),
+        "critical_threshold": float(first["critical_threshold"]),
+    }
+    status = classify_health(feature_history[-1], thresholds)
+
+    return {
+        "timestamps": [record["timestamp"] for record in feature_history],
+        "rms": [float(record["rms"]) for record in feature_history],
+        **thresholds,
+        "health_status": status,
+        "recommendation": RECOMMENDATIONS[status],
+        "bearing_id": first["bearing_id"],
+    }
