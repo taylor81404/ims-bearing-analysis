@@ -23,7 +23,7 @@ The integrated implementation uses the median RMS of the first 50 retained recor
 | Name | Stevens Email | Stevens ID | Main Contributions |
 | --- | --- | --- | --- |
 | Evan Madrid | INSERT EMAIL | INSERT ID | Data loading, input validation, chronological recording generator, data loader testing, and demonstration video. |
-| Taylor Terry | INSERT EMAIL | INSERT ID | RMS analysis, threshold calibration, health classification, analysis testing, and integration of project modules. |
+| Taylor Terry | tterry@stevens.edu | INSERT ID | RMS analysis, threshold calibration, health classification, `Bearing` and `FeatureHistory` classes, analysis testing, `main.py` and `main.ipynb` integration. |
 | Ioannis Magkaniotis | INSERT EMAIL | INSERT ID | Bearing degradation graphs, health summary visualizations, visualization validation, and visualization testing. |
 
 ## Dataset
@@ -53,10 +53,12 @@ ims-bearing-analysis/
 ├── src/
 │   ├── data_loader.py     Data loading and validation
 │   ├── analysis.py        Feature extraction and health classification
+│   ├── bearing.py         Bearing and FeatureHistory classes
 │   ├── visualization.py   Degradation graphs and health summaries
 │   ├── examples.py        Synthetic example data
 │   └── main.py            Main program and module integration
 ├── tests/                 Automated Pytest tests
+├── main.ipynb             Main program notebook (runs the full pipeline)
 ├── outputs/               Generated figures
 ├── docs/
 │   ├── INTERFACES.md      Shared module contracts
@@ -72,8 +74,10 @@ ims-bearing-analysis/
 | --- | --- | --- |
 | `src/data_loader.py` | Evan Madrid | Recording files → chronological `(datetime, ndarray)` stream |
 | `src/analysis.py` | Taylor Terry | Selected bearing channel → features → degradation and health results |
-| `src/visualization.py` | Ioaniss Magkaniotis | Single-bearing results → saved figures |
+| `src/bearing.py` | Taylor Terry | Feature history per bearing → ranked `Bearing` objects with health results |
+| `src/visualization.py` | Ioannis Magkaniotis | Single-bearing results → saved figures |
 | `src/main.py` | Taylor Terry | Integration and execution of all project modules |
+| `main.ipynb` | Taylor Terry | Step-by-step notebook version of the full pipeline |
 
 Additional module information can be found in the [shared contracts](docs/INTERFACES.md) and [team setup documentation](docs/TEAM_HANDOFF.md).
 
@@ -81,7 +85,7 @@ The `src/examples.py` module contains synthetic history and results that allow p
 
 ## Project Dependencies and Environment
 
-The project requires **Python 3.11 or newer** and uses a Python virtual environment to manage dependencies.
+The project requires **Python 3.12 or newer** and uses a Python virtual environment to manage dependencies.
 
 | Library | Purpose |
 | --- | --- |
@@ -97,7 +101,7 @@ Pandas is not required for the current project implementation.
 
 ## Installation and Instructions to Run
 
-Before installing the project, make sure Python 3.11 or newer and Git are installed.
+Before installing the project, make sure Python 3.12 or newer and Git are installed.
 
 - Python: https://www.python.org/downloads/
 - Git: https://git-scm.com/downloads
@@ -117,10 +121,10 @@ cd ims-bearing-analysis
 
 ```powershell
 py --version
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 ```
 
-If using a newer version of Python, replace `-3.11` with the installed version.
+If using a newer version of Python, replace `-3.12` with the installed version.
 
 **Step 3: Activate the virtual environment.**
 
@@ -202,12 +206,7 @@ The integrated program loads the Test 2 recordings, calculates vibration feature
 
 Generated figures are saved in the `outputs/` directory.
 
-The full pipeline is included in [Pull Request #6](https://github.com/taylor81404/ims-bearing-analysis/pull/6). If this pull request has not been merged into `main`, switch to the integration branch before running the program:
-
-```bash
-git fetch origin
-git switch feature/bearing-analysis
-```
+Recordings taken after the test rig was shut down (near-zero vibration on every bearing) are skipped, and the program reports how many were removed.
 
 ### Jupyter Notebook and Kernel Information
 
@@ -223,7 +222,7 @@ Register the project's Python environment as a Jupyter kernel:
 python -m ipykernel install --user --name ims-bearing-analysis --display-name "Python 3 (IMS Bearing Analysis)"
 ```
 
-Once `main.ipynb` is available, launch the notebook:
+Launch the notebook:
 
 ```bash
 python -m notebook main.ipynb
@@ -232,7 +231,7 @@ python -m notebook main.ipynb
 Select the following kernel:
 
 - **Kernel:** Python 3 (IMS Bearing Analysis)
-- **Python Version:** Python 3.11 or newer
+- **Python Version:** Python 3.12 or newer
 - **Environment:** `.venv`
 
 Select **Run All** to execute the notebook cells.
@@ -245,7 +244,7 @@ The command-line version of the project does not require Jupyter Notebook.
 
 | Requirement | How the Project Meets the Requirement |
 | --- | --- |
-| At least two related classes | Pending verification or implementation. |
+| At least two related classes | `FeatureHistory` stores one bearing's readings in time order; `Bearing` owns a `FeatureHistory` (composition), calibrates its thresholds and runs the degradation analysis (`src/bearing.py`). |
 | At least two meaningful functions | Data loading, feature extraction, health classification, and visualization are separated into meaningful functions. |
 | At least two exception-handling scenarios | Missing dataset paths and invalid recording contents are handled through input validation and exceptions. |
 | At least two meaningful Pytest tests | Individual tests cover data loading, analysis, input validation, and visualization functionality. |
@@ -254,18 +253,28 @@ The command-line version of the project does not require Jupyter Notebook.
 
 | Requirement | How the Project Meets the Requirement |
 | --- | --- |
-| Overloaded `__str__()` | Pending verification or implementation. |
-| One additional overloaded operator | Pending verification or implementation. |
-| List comprehension | Used to construct bearing feature history in `build_history()` in the integration pull request. |
+| Overloaded `__str__()` | Both `FeatureHistory` and `Bearing` define `__str__()` for readable summaries. |
+| One additional overloaded operator | `Bearing.__lt__()` ranks bearings so `sorted(bearings)` lists the most worn first; `FeatureHistory.__len__()` returns the number of readings. |
+| List comprehension | Used to build timestamp and RMS lists in `FeatureHistory` and to collect results in `analysis.py`. |
 | `pathlib` | Used to manage dataset paths, recording files, and output directories. |
 | Generator | Used to yield bearing recordings chronologically without loading the entire dataset into memory at once. |
-| `enumerate()` | Used in `_check_history()` in the integration pull request to track and validate history entries. |
+| `enumerate()` | Used in `_check_history()` in `analysis.py` to report which history entry is invalid. |
 | Public GitHub repository | The project is hosted in a public GitHub repository. |
 | Detailed README | Includes project information, module structure, dependencies, installation instructions, execution instructions, and group contributions. |
-| Jupyter Notebook | Kernel configuration is documented; notebook implementation is pending verification. |
+| Jupyter Notebook | `main.ipynb` runs the full pipeline: loading, shutdown filtering, analysis, plots, ranking and error-handling examples. |
 | Project demonstration video | A 3–4-minute demonstration video is to be provided through an unlisted YouTube link. |
 
-The requirements above are based on the available assignment checklist. The final implementation and grading rubric on page 3 should be reviewed before submission.
+
+## Results (Test 2)
+
+| Bearing | First Warning | First Critical | Status at End |
+| --- | --- | --- | --- |
+| 1 | Feb 17, 07:22 | Feb 18, 22:02 | Critical |
+| 2 | Feb 19, 01:02 | Never | Warning |
+| 3 | Feb 19, 02:42 | Never | Warning |
+| 4 | Feb 18, 20:22 | Feb 19, 04:22 | Warning |
+
+Bearing 1 is the bearing that failed in NASA's Test 2. The program first flagged it as Warning about 47 hours before the last recording. Thresholds come only from each bearing's first 50 retained recordings, so the warnings never use future data.
 
 ## Team Collaboration
 

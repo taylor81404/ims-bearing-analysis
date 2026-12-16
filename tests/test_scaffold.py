@@ -1,21 +1,6 @@
-"""Setup smoke checks only; these do not verify the future bearing algorithm."""
-
-import subprocess
-import sys
-from pathlib import Path
+"""Setup checks for the shared synthetic fixtures."""
 
 from src.examples import SYNTHETIC_FEATURE_HISTORY, SYNTHETIC_RESULTS
-
-
-def test_starter_entry_point_explains_unimplemented_status():
-    run = subprocess.run(
-        [sys.executable, "-m", "src.main"],
-        cwd=Path(__file__).resolve().parents[1],
-        capture_output=True, text=True, check=False,
-    )
-    assert run.returncode == 0, run.stderr
-    assert "analysis not implemented" in run.stdout
-    assert "docs/INTERFACES.md" in run.stdout
 
 
 def test_shared_fixture_is_chronological_and_internally_consistent():
