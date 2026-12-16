@@ -24,7 +24,7 @@ The integrated implementation uses the median RMS of the first 50 retained recor
 | --- | --- | --- | --- |
 | Evan Madrid | INSERT EMAIL | INSERT ID | Data loading, input validation, chronological recording generator, data loader testing, and demonstration video. |
 | Taylor Terry | INSERT EMAIL | INSERT ID | RMS analysis, threshold calibration, health classification, analysis testing, and integration of project modules. |
-| Ioaniss Magkaniotis | INSERT EMAIL | INSERT ID | Bearing degradation graphs, health summary visualizations, visualization validation, and visualization testing. |
+| Ioannis Magkaniotis | INSERT EMAIL | INSERT ID | Bearing degradation graphs, health summary visualizations, visualization validation, and visualization testing. |
 
 ## Dataset
 
