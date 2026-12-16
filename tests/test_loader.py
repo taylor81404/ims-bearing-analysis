@@ -15,6 +15,7 @@ Description: This module tests src.data_loader.py with tmp_path and small genera
 	test_load_dataset()
 
     Exception-handling test functions:
+    test_load_bearing_file_too_short()
     test_list_dataset_recordings_errors()
 	test_load_bearing_file_errors()
 	test_load_dataset_errors()
@@ -107,6 +108,13 @@ def test_list_dataset_recordings_errors(tmp_path):
         _list_dataset_recordings(tmp_path)        
     pass
 
+def test_load_bearing_file_too_short(tmp_path):
+    """
+    Function tests added exception test if file size is too short (<20480 points)
+    """
+    short = make_recording(tmp_path, "2004.02.12.10.42.39", rows=10)
+    with pytest.raises(ValueError, match="too short"):
+        load_bearing_file(str(short))
 
 def test_load_bearing_file(tmp_path):
     """
