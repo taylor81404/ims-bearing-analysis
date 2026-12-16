@@ -14,6 +14,10 @@ This module is comprised of a total of five functions:
         load_bearing_file(): Performs loading and validation of 'Test 2' Data
         load_dataset(): Implements chronological dataset generator 
 Dataset is processed one file to 2D array at a time using numpy.
+
+IMS readings proccessed as float32. Vibration signal readings at each point are recorded to the thousandths-place.
+    Therefore, seven digits of precision will yield no estimation errors. Memory usage in data loading is reduced
+    while completing task effectively.
 """
 from collections.abc import Iterator 
 from datetime import datetime
@@ -75,7 +79,7 @@ def load_bearing_file(filepath: str) -> np.ndarray:
     if not path.is_file(): # unable to find recording in path
         raise FileNotFoundError(f"Recording not found in {path}!")
     try:
-        arr = np.loadtxt(path, dtype=np.float32, ndmin=2) # CAN BE ALTERED TO FLOAT64 IF NEEDED
+        arr = np.loadtxt(path, dtype=np.float32, ndmin=2)
     except ValueError as e:
         raise ValueError(f"ValueError for {path.name}, nonnumeric data ({e}).") from e
     if arr.shape != (N_POINTS, N_CHANNELS): # array shape does not contain 20480 points, 4 channels
@@ -99,8 +103,4 @@ def load_dataset(directory: str) -> Iterator[tuple[datetime, np.ndarray]]:
     Corrupted data is not silently omitted.
     """
     return _stream(_list_dataset_recordings(directory))
-        
-#if __name__ == "__main__":
-#    from itertools import islice
-#    for ts, arr in islice(load_dataset(directory, 3): #test print three timestamps, array shape, and array data type
-#        print(ts, arr.shape, arr.dtype)
+
