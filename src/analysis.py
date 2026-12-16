@@ -69,16 +69,55 @@ def extract_features(data: np.ndarray) -> dict:
     }
 
 
+def calibrate_thresholds(baseline_rms: list[float],
+                         warning_factor: float = 1.5,
+                         critical_factor: float = 2.5) -> dict:
+    """Set thresholds as multiples of a healthy baseline's median RMS.
+
+    baseline_rms should come from early recordings, when the bearing is
+    assumed healthy. Using later recordings would leak future data into the
+    thresholds. The median is used so a few noisy recordings don't move it.
+    Returns {"warning_threshold": ..., "critical_threshold": ...}.
+    """
+    if len(baseline_rms) == 0:
+        raise ValueError("baseline_rms is empty")
+    values = [_check_number(v, "baseline rms") for v in baseline_rms]
+    factor_w = _check_number(warning_factor, "warning_factor")
+    factor_c = _check_number(critical_factor, "critical_factor")
+    if not 1 <= factor_w < factor_c:
+        raise ValueError("factors must satisfy 1 <= warning_factor < critical_factor")
+
+    baseline = float(np.median(values))
+    if baseline == 0:
+        raise ValueError("baseline RMS is zero; cannot scale thresholds")
+    return {
+        "warning_threshold": baseline * factor_w,
+        "critical_threshold": baseline * factor_c,
+    }
 
 
 def classify_health(features: dict, thresholds: dict) -> str:
-    """Return Healthy, Warning, or Critical using documented RMS thresholds.
+    """Return Healthy, Warning, or Critical from the RMS and thresholds.
 
-    features contains rms; thresholds contains warning_threshold and
-    critical_threshold. Validate 0 <= warning < critical. See shared contract
-    for boundary rules. These are project classifications, not NASA labels.
+    Below warning -> Healthy; at/above warning but below critical -> Warning;
+    at/above critical -> Critical.
     """
-    raise NotImplementedError("Taylor: implement calibrated health classification")
+    if "rms" not in features:
+        raise ValueError("features is missing 'rms'")
+    for key in ("warning_threshold", "critical_threshold"):
+        if key not in thresholds:
+            raise ValueError(f"thresholds is missing '{key}'")
+
+    rms = _check_number(features["rms"], "rms")
+    warning, critical = _check_thresholds(thresholds["warning_threshold"],
+                                          thresholds["critical_threshold"])
+    if rms >= critical:
+        return "Critical"
+    if rms >= warning:
+        return "Warning"
+    return "Healthy"
+
+
 
 
 def analyze_degradation(feature_history: list[dict]) -> dict:
