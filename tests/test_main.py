@@ -45,7 +45,7 @@ def dataset(tmp_path):
 
 def test_run_pipeline_classifies_each_bearing(dataset, tmp_path):
     out = tmp_path / "outputs"
-    results = run_pipeline(str(dataset), str(out), baseline=2)
+    results = [b.result for b in run_pipeline(str(dataset), str(out), baseline=2)]
 
     assert [r["bearing_id"] for r in results] == [1, 2, 3, 4]
     assert [r["health_status"] for r in results] == [
@@ -57,7 +57,7 @@ def test_run_pipeline_classifies_each_bearing(dataset, tmp_path):
 
 
 def test_thresholds_come_only_from_baseline(dataset, tmp_path):
-    result = run_pipeline(str(dataset), str(tmp_path / "out"), baseline=2)[0]
+    result = run_pipeline(str(dataset), str(tmp_path / "out"), baseline=2)[0].result
     baseline_rms = 1.0 / np.sqrt(2)
     assert result["warning_threshold"] == pytest.approx(1.5 * baseline_rms, rel=1e-3)
     assert result["critical_threshold"] == pytest.approx(2.5 * baseline_rms, rel=1e-3)
@@ -71,7 +71,9 @@ def test_run_pipeline_needs_more_recordings_than_baseline(dataset, tmp_path):
 def test_format_summary_lists_every_bearing(dataset, tmp_path):
     text = format_summary(run_pipeline(str(dataset), str(tmp_path / "o"), baseline=2))
     assert "Critical: Inspect bearing immediately" in text
-    assert len(text.splitlines()) == 1 + N_CHANNELS
+    table, ranking = text.split("Most worn first:")
+    assert len(table.strip().splitlines()) == 1 + N_CHANNELS
+    assert ranking.strip().startswith("Bearing 1: Critical")
 
 
 def test_main_succeeds(dataset, tmp_path, capsys):
@@ -116,7 +118,7 @@ def test_pipeline_ignores_trailing_shutdown_recordings(tmp_path):
     folder = write_recordings(tmp_path / "2nd_test", [
         [1.0] * 4, [1.0] * 4, [3.0, 1.0, 1.0, 1.0], [0.01] * 4,
     ])
-    result = run_pipeline(str(folder), str(tmp_path / "o"), baseline=2)[0]
+    result = run_pipeline(str(folder), str(tmp_path / "o"), baseline=2)[0].result
     assert len(result["rms"]) == 3
     assert result["health_status"] == "Critical"
 

@@ -10,11 +10,8 @@ from pathlib import Path
 
 import numpy as np
 
-from src.analysis import (
-    analyze_degradation,
-    calibrate_thresholds,
-    extract_features,
-)
+from src.analysis import extract_features
+from src.bearing import Bearing, FeatureHistory
 from src.data_loader import N_CHANNELS, load_dataset
 from src.visualization import plot_degradation, plot_health_summary
 
@@ -39,15 +36,6 @@ def collect_rms(data_dir: str) -> tuple[list, dict[int, list[float]]]:
             column = measurements[:, bearing_id - 1]
             rms_by_bearing[bearing_id].append(extract_features(column)["rms"])
     return timestamps, rms_by_bearing
-
-
-def build_history(timestamps: list, rms_values: list[float], bearing_id: int,
-                  thresholds: dict) -> list[dict]:
-    """Combine one bearing's readings into the records analysis expects."""
-    return [
-        {"timestamp": timestamp, "bearing_id": bearing_id, "rms": rms, **thresholds}
-        for timestamp, rms in zip(timestamps, rms_values)
-    ]
 
 
 def drop_shutdown_recordings(timestamps: list, rms_by_bearing: dict[int, list[float]],
@@ -79,14 +67,42 @@ def first_crossing(result: dict, threshold_key: str):
     return None
 
 
-def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
-                 output_dir: str = DEFAULT_OUTPUT_DIR,
-                 baseline: int = DEFAULT_BASELINE) -> list[dict]:
-    """Analyze every bearing, save two figures each, and return the results.
+def build_bearings(timestamps: list, rms_by_bearing: dict[int, list[float]],
+                   baseline: int) -> list[Bearing]:
+    """Create, calibrate and analyze one Bearing per sensor channel.
 
     Thresholds for each bearing come from its first `baseline` recordings
     only, so later (possibly damaged) data never sets its own limits.
     """
+    bearings = []
+    for bearing_id in BEARING_IDS:
+        history = FeatureHistory(bearing_id)
+        for timestamp, rms in zip(timestamps, rms_by_bearing[bearing_id]):
+            history.add(timestamp, rms)
+        bearing = Bearing(history)
+        bearing.calibrate(baseline)
+        bearing.analyze()
+        bearings.append(bearing)
+    return bearings
+
+
+def save_figures(bearings: list[Bearing], output_dir: str) -> list[Path]:
+    """Save a degradation plot and a health summary for every bearing."""
+    out = Path(output_dir)
+    paths = []
+    for bearing in bearings:
+        degradation = out / f"bearing_{bearing.bearing_id}_degradation.png"
+        summary = out / f"bearing_{bearing.bearing_id}_summary.png"
+        plot_degradation(bearing.result, str(degradation))
+        plot_health_summary(bearing.result, str(summary))
+        paths += [degradation, summary]
+    return paths
+
+
+def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
+                 output_dir: str = DEFAULT_OUTPUT_DIR,
+                 baseline: int = DEFAULT_BASELINE) -> list[Bearing]:
+    """Load, clean, analyze and plot every bearing; return the Bearings."""
     if baseline < 1:
         raise ValueError("baseline must be at least 1 recording")
 
@@ -101,28 +117,20 @@ def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
     if dropped:
         print(f"Skipped {dropped} recording(s) taken while the rig was stopped.")
 
-    out = Path(output_dir)
-    results = []
-    for bearing_id in BEARING_IDS:
-        rms_values = rms_by_bearing[bearing_id]
-        thresholds = calibrate_thresholds(rms_values[:baseline])
-        history = build_history(timestamps, rms_values, bearing_id, thresholds)
-        result = analyze_degradation(history)
-
-        plot_degradation(result, str(out / f"bearing_{bearing_id}_degradation.png"))
-        plot_health_summary(result, str(out / f"bearing_{bearing_id}_summary.png"))
-        results.append(result)
-    return results
+    bearings = build_bearings(timestamps, rms_by_bearing, baseline)
+    save_figures(bearings, output_dir)
+    return bearings
 
 
-def format_summary(results: list[dict]) -> str:
-    """Return a plain-text table of each bearing's latest status."""
+def format_summary(bearings: list[Bearing]) -> str:
+    """Return a plain-text table of each bearing's status, then a ranking."""
     def when(timestamp):
         return timestamp.strftime("%b %d %H:%M") if timestamp else "never"
 
     lines = [f"{'Bearing':<8}{'Latest RMS':>11}{'Warning':>9}{'Critical':>10}"
              f"  {'First Warning':<14}{'First Critical':<15}Status"]
-    for result in results:
+    for bearing in bearings:
+        result = bearing.result
         lines.append(
             f"{result['bearing_id']:<8}{result['rms'][-1]:>11.4f}"
             f"{result['warning_threshold']:>9.4f}{result['critical_threshold']:>10.4f}"
@@ -130,6 +138,8 @@ def format_summary(results: list[dict]) -> str:
             f"{when(first_crossing(result, 'critical_threshold')):<15}"
             f"{result['health_status']}: {result['recommendation']}"
         )
+    lines.append("\nMost worn first:")
+    lines += [f"  {bearing}" for bearing in sorted(bearings, reverse=True)]
     return "\n".join(lines)
 
 
@@ -145,7 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        results = run_pipeline(args.data, args.out, args.baseline)
+        bearings = run_pipeline(args.data, args.out, args.baseline)
     except FileNotFoundError as error:
         print(f"Data not found: {error}", file=sys.stderr)
         print("Download NASA IMS Test 2 and put the recordings in "
@@ -158,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Could not save figures to {args.out}: {error}", file=sys.stderr)
         return 1
 
-    print(format_summary(results))
+    print(format_summary(bearings))
     print(f"\nFigures saved in {Path(args.out).resolve()}")
     return 0
 
