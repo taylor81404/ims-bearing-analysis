@@ -8,6 +8,8 @@ import argparse
 import sys
 from pathlib import Path
 
+import numpy as np
+
 from src.analysis import (
     analyze_degradation,
     calibrate_thresholds,
@@ -19,6 +21,7 @@ from src.visualization import plot_degradation, plot_health_summary
 DEFAULT_DATA_DIR = "data/2nd_test"
 DEFAULT_OUTPUT_DIR = "outputs"
 DEFAULT_BASELINE = 50   # early recordings assumed healthy (about 8 hours of Test 2)
+SHUTDOWN_FRACTION = 0.1  # all bearings under 10% of baseline RMS = machine stopped
 BEARING_IDS = tuple(range(1, N_CHANNELS + 1))
 
 
@@ -47,6 +50,35 @@ def build_history(timestamps: list, rms_values: list[float], bearing_id: int,
     ]
 
 
+def drop_shutdown_recordings(timestamps: list, rms_by_bearing: dict[int, list[float]],
+                             baseline: int) -> tuple[list, dict[int, list[float]], int]:
+    """Remove recordings taken while the test rig was stopped.
+
+    A recording counts as "stopped" when every bearing's RMS is below
+    SHUTDOWN_FRACTION of its own baseline median. In Test 2 the last two
+    recordings were taken after the rig was shut down for the bearing 1
+    failure, and their near-zero vibration would otherwise read as Healthy.
+    Returns (timestamps, rms_by_bearing, number_dropped).
+    """
+    floors = {bearing_id: SHUTDOWN_FRACTION * float(np.median(values[:baseline]))
+              for bearing_id, values in rms_by_bearing.items()}
+    keep = [
+        i for i in range(len(timestamps))
+        if any(rms_by_bearing[b][i] >= floors[b] for b in rms_by_bearing)
+    ]
+    kept_rms = {b: [values[i] for i in keep] for b, values in rms_by_bearing.items()}
+    return [timestamps[i] for i in keep], kept_rms, len(timestamps) - len(keep)
+
+
+def first_crossing(result: dict, threshold_key: str):
+    """Return the first timestamp whose RMS reached the given threshold, or None."""
+    limit = result[threshold_key]
+    for timestamp, rms in zip(result["timestamps"], result["rms"]):
+        if rms >= limit:
+            return timestamp
+    return None
+
+
 def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
                  output_dir: str = DEFAULT_OUTPUT_DIR,
                  baseline: int = DEFAULT_BASELINE) -> list[dict]:
@@ -64,6 +96,10 @@ def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
             f"need more than {baseline} recordings to calibrate and analyze, "
             f"found {len(timestamps)}"
         )
+    timestamps, rms_by_bearing, dropped = drop_shutdown_recordings(
+        timestamps, rms_by_bearing, baseline)
+    if dropped:
+        print(f"Skipped {dropped} recording(s) taken while the rig was stopped.")
 
     out = Path(output_dir)
     results = []
@@ -81,12 +117,18 @@ def run_pipeline(data_dir: str = DEFAULT_DATA_DIR,
 
 def format_summary(results: list[dict]) -> str:
     """Return a plain-text table of each bearing's latest status."""
-    lines = [f"{'Bearing':<8}{'Latest RMS':>11}{'Warning':>9}{'Critical':>10}  Status"]
+    def when(timestamp):
+        return timestamp.strftime("%b %d %H:%M") if timestamp else "never"
+
+    lines = [f"{'Bearing':<8}{'Latest RMS':>11}{'Warning':>9}{'Critical':>10}"
+             f"  {'First Warning':<14}{'First Critical':<15}Status"]
     for result in results:
         lines.append(
             f"{result['bearing_id']:<8}{result['rms'][-1]:>11.4f}"
             f"{result['warning_threshold']:>9.4f}{result['critical_threshold']:>10.4f}"
-            f"  {result['health_status']}: {result['recommendation']}"
+            f"  {when(first_crossing(result, 'warning_threshold')):<14}"
+            f"{when(first_crossing(result, 'critical_threshold')):<15}"
+            f"{result['health_status']}: {result['recommendation']}"
         )
     return "\n".join(lines)
 

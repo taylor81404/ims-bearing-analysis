@@ -6,7 +6,13 @@ import numpy as np
 import pytest
 
 from src.data_loader import N_CHANNELS, N_POINTS, TIMESTAMP_FMT
-from src.main import format_summary, main, run_pipeline
+from src.main import (
+    drop_shutdown_recordings,
+    first_crossing,
+    format_summary,
+    main,
+    run_pipeline,
+)
 
 START = datetime(2004, 2, 12, 10, 32, 39)
 
@@ -88,3 +94,41 @@ def test_main_reports_bad_recording_without_traceback(tmp_path, capsys):
     code = main(["--data", str(folder), "--out", str(tmp_path / "o")])
     assert code == 1
     assert "Invalid data" in capsys.readouterr().err
+
+
+def test_drop_shutdown_recordings_removes_only_stopped_rig():
+    timestamps = [START + timedelta(minutes=10 * i) for i in range(4)]
+    rms = {1: [1.0, 1.0, 2.0, 0.01], 2: [1.0, 1.0, 1.0, 0.01]}
+    kept_times, kept_rms, dropped = drop_shutdown_recordings(timestamps, rms, baseline=2)
+    assert dropped == 1
+    assert kept_times == timestamps[:3]
+    assert kept_rms == {1: [1.0, 1.0, 2.0], 2: [1.0, 1.0, 1.0]}
+
+
+def test_drop_shutdown_keeps_recording_if_any_bearing_is_running():
+    timestamps = [START + timedelta(minutes=10 * i) for i in range(3)]
+    rms = {1: [1.0, 1.0, 0.01], 2: [1.0, 1.0, 0.9]}
+    _, _, dropped = drop_shutdown_recordings(timestamps, rms, baseline=2)
+    assert dropped == 0
+
+
+def test_pipeline_ignores_trailing_shutdown_recordings(tmp_path):
+    folder = write_recordings(tmp_path / "2nd_test", [
+        [1.0] * 4, [1.0] * 4, [3.0, 1.0, 1.0, 1.0], [0.01] * 4,
+    ])
+    result = run_pipeline(str(folder), str(tmp_path / "o"), baseline=2)[0]
+    assert len(result["rms"]) == 3
+    assert result["health_status"] == "Critical"
+
+
+def test_first_crossing():
+    result = {
+        "timestamps": [START + timedelta(minutes=10 * i) for i in range(3)],
+        "rms": [0.1, 0.35, 0.6],
+        "warning_threshold": 0.3,
+        "critical_threshold": 0.5,
+    }
+    assert first_crossing(result, "warning_threshold") == result["timestamps"][1]
+    assert first_crossing(result, "critical_threshold") == result["timestamps"][2]
+    result["rms"] = [0.1, 0.1, 0.1]
+    assert first_crossing(result, "warning_threshold") is None
