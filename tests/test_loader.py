@@ -2,7 +2,7 @@
 Author: Evan Madrid
 Date Created: 12/7/26
 File Name: test_loader.py
-Description: This module tests src.data_loader.py with tmp_path and small generated files, and is comprised of a total of ten functions:
+Description: This module tests src.data_loader.py with tmp_path and small generated files, and is comprised of a total of eleven functions:
     Test file creation functions:
     make_recording()
 	dataset_dir()
