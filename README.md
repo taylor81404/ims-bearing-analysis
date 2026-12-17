@@ -300,8 +300,8 @@ Individual changes are submitted through pull requests into the `main` branch. G
 | Final submission | December 16 |
 
 ## Project Video
-
-**YouTube Unlisted Link:** INSERT YOUTUBE VIDEO LINK HERE
+Title: CPE 551: IMS Bearing Analysis Final Project
+**YouTube Unlisted Link:** https://youtu.be/ugp9rT1Dqqg
 
 ## References
 
